@@ -1,0 +1,49 @@
+# .NET
+bin/
+obj/
+publish/
+*.user
+*.suo
+*.db
+*.db-shm
+*.db-wal
+secrets.json
+
+# Angular / Node
+node_modules/
+.angular/
+dist/
+npm-debug.log*
+
+# Built wwwroot bundle (regenerated on ng build)
+CodeViva.Api/wwwroot/
+
+# OS / Editor
+.DS_Store
+.vscode/
+
+
+bin/
+obj/
+node_modules/
+dist/
+.angular/
+publish/
+app.zip
+*.db
+*.db-*
+.env
+.DS_Store
+
+bin/
+obj/
+node_modules/
+dist/
+.angular/
+publish/
+app.zip
+*.db
+*.db-*
+.env
+.DS_Store
+/codeviva/

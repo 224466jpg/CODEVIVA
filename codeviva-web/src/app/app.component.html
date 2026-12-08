@@ -1,0 +1,25 @@
+<header class="cv-header mb-4">
+  <div class="container py-3 d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+    <a routerLink="/submit" class="text-decoration-none d-flex align-items-center gap-3">
+      <span
+        class="cv-logo-mark d-inline-flex align-items-center justify-content-center rounded-3 fw-bold cv-mono text-white"
+        aria-hidden="true"
+      >
+        &lt;/&gt;
+      </span>
+      <div>
+        <div class="fs-4 fw-bold text-white lh-1 mb-1">CodeViva</div>
+        <div class="small" style="color: #cbd5e1;">AI can write the code. Can you explain it?</div>
+      </div>
+    </a>
+
+    <nav aria-label="Main navigation" class="d-flex align-items-center gap-2">
+      <a class="cv-nav-link" routerLink="/submit" routerLinkActive="active">Submit</a>
+      <a class="cv-nav-link" routerLink="/history" routerLinkActive="active">History</a>
+    </nav>
+  </div>
+</header>
+
+<main class="container pb-5">
+  <router-outlet></router-outlet>
+</main>
