@@ -23,6 +23,8 @@ public class AppDbContext : DbContext
             entity.Property(s => s.QuestionsJson).IsRequired().HasDefaultValue("[]");
             entity.Property(s => s.Result).IsRequired().HasMaxLength(20).HasDefaultValue("PENDING");
             entity.Property(s => s.ErrorMessage).HasMaxLength(500);
+            entity.Property(s => s.OriginalResult).HasMaxLength(20);
+            entity.Property(s => s.OverrideReason).HasMaxLength(500);
             entity.Property(s => s.CreatedAt).IsRequired();
         });
     }

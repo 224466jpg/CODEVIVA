@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { StepIndicatorComponent } from '../../components/step-indicator.component';
@@ -32,7 +32,16 @@ import { SubmissionsService } from '../../services/submissions.service';
               Submission #{{ submission.id }} &middot; {{ submission.createdAt | date:'medium' }}
             </div>
           </div>
-          <div class="d-flex align-items-center gap-2">
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            @if (showCountdown()) {
+              <span
+                class="badge rounded-pill px-3 py-2 fs-6 cv-mono"
+                [ngClass]="timerBadgeClass()"
+                aria-live="polite"
+              >
+                Time Left: {{ formattedTimeLeft() }}
+              </span>
+            }
             <span class="badge rounded-pill px-3 py-2 fs-6" [ngClass]="resultBadgeClass(submission.result)">
               {{ submission.result }}
             </span>
@@ -42,6 +51,18 @@ import { SubmissionsService } from '../../services/submissions.service';
         @if (submission.errorMessage || submitError) {
           <div class="alert alert-danger mb-4" role="alert">
             <strong>Error:</strong> {{ submitError || submission.errorMessage }}
+          </div>
+        }
+
+        @if (submission.originalResult) {
+          <div class="alert alert-info mb-4" role="status">
+            <strong>Human Override:</strong>
+            Changed from <span class="fw-bold">{{ submission.originalResult }}</span>
+            to <span class="fw-bold">{{ submission.result }}</span>
+            @if (submission.overriddenAt) {
+              on {{ submission.overriddenAt | date:'medium' }}
+            }
+            &mdash; "{{ submission.overrideReason }}"
           </div>
         }
 
@@ -87,7 +108,7 @@ import { SubmissionsService } from '../../services/submissions.service';
             </div>
           </div>
 
-          <!-- Right column: Verdict with Score Ring & Confetti, Risks, and Viva Questions -->
+          <!-- Right column: Verdict, Risks, Viva Questions, and Reviewer Override -->
           <div class="col-12 col-lg-6 d-flex flex-column gap-4">
             @if (hasScores() && submission.score !== null) {
               <section
@@ -105,7 +126,6 @@ import { SubmissionsService } from '../../services/submissions.service';
 
                 <div class="d-flex align-items-center justify-content-between flex-wrap gap-3">
                   <div class="d-flex align-items-center gap-3">
-                    <!-- Animated SVG Score Ring -->
                     <div class="cv-score-ring-wrap" aria-label="Average score ring">
                       <svg class="cv-score-ring" viewBox="0 0 100 100">
                         <circle class="cv-score-ring-track" cx="50" cy="50" r="44"></circle>
@@ -137,7 +157,9 @@ import { SubmissionsService } from '../../services/submissions.service';
                 </div>
 
                 <p class="small mt-3 mb-0" style="color: #e2e8f0;">
-                  @if (submission.result === 'BLOCK') {
+                  @if (submission.originalResult) {
+                    Overridden by reviewer from {{ submission.originalResult }} to {{ submission.result }}.
+                  } @else if (submission.result === 'BLOCK') {
                     Blocked because at least one high-severity risk was detected in this code.
                   } @else if (submission.result === 'PASS') {
                     Passed with an average score of 7 or higher and no high-severity risks.
@@ -168,10 +190,13 @@ import { SubmissionsService } from '../../services/submissions.service';
                         (click)="focusLine(risk.line)"
                       >
                         <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
-                          <div class="d-flex align-items-center gap-2">
+                          <div class="d-flex flex-wrap align-items-center gap-2">
                             <span class="badge" [ngClass]="severityBadgeClass(risk.severity)">
                               {{ risk.severity }}
                             </span>
+                            @if (risk.category) {
+                              <span class="badge bg-white text-dark border">{{ risk.category }}</span>
+                            }
                             <span class="fw-bold small text-dark cv-mono">Line {{ risk.line }}</span>
                           </div>
                           <span class="small text-secondary">Jump to line &rarr;</span>
@@ -263,13 +288,78 @@ import { SubmissionsService } from '../../services/submissions.service';
                 }
               </div>
             </section>
+
+            <!-- Human Reviewer Override card -->
+            @if (submission.result !== 'ERROR') {
+              <section aria-label="Human reviewer override" class="cv-card cv-card-hover">
+                <div class="cv-card-header px-4 py-3 d-flex justify-content-between align-items-center">
+                  <h2 class="h6 fw-bold mb-0">Human Reviewer Override</h2>
+                  @if (hasReviewerCode()) {
+                    <span class="badge bg-success-subtle text-success border border-success-subtle">Unlocked</span>
+                  } @else {
+                    <span class="badge bg-light text-secondary border">Locked</span>
+                  }
+                </div>
+
+                <div class="p-4">
+                  @if (!hasReviewerCode()) {
+                    <p class="text-secondary small mb-3">
+                      Reviewers can change a submission's result to PASS, REVIEW, or BLOCK with a required reason.
+                    </p>
+                    <a routerLink="/reviewer" class="btn btn-outline-secondary btn-sm">
+                      Enter Reviewer Code &rarr;
+                    </a>
+                  } @else {
+                    @if (overrideError) {
+                      <div class="alert alert-danger small mb-3" role="alert">{{ overrideError }}</div>
+                    }
+                    @if (overrideSuccess) {
+                      <div class="alert alert-success small mb-3" role="status">{{ overrideSuccess }}</div>
+                    }
+
+                    <form [formGroup]="overrideForm" (ngSubmit)="onOverride()">
+                      <div class="mb-3">
+                        <label for="overrideResult" class="form-label fw-semibold small">New Result</label>
+                        <select id="overrideResult" class="form-select" formControlName="newResult">
+                          <option value="PASS">PASS</option>
+                          <option value="REVIEW">REVIEW</option>
+                          <option value="BLOCK">BLOCK</option>
+                        </select>
+                      </div>
+
+                      <div class="mb-3">
+                        <label for="overrideReason" class="form-label fw-semibold small">Reason (Required)</label>
+                        <textarea
+                          id="overrideReason"
+                          rows="2"
+                          class="form-control"
+                          formControlName="reason"
+                          placeholder="Explain why you are overriding this decision..."
+                          [class.is-invalid]="overrideForm.controls.reason.touched && overrideForm.controls.reason.invalid"
+                        ></textarea>
+                        <div class="invalid-feedback">Please provide a reason (at least 3 characters).</div>
+                      </div>
+
+                      <button type="submit" class="btn btn-outline-dark w-100 fw-semibold" [disabled]="overriding">
+                        @if (overriding) {
+                          <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                          Saving Override...
+                        } @else {
+                          Save Reviewer Override
+                        }
+                      </button>
+                    </form>
+                  }
+                </div>
+              </section>
+            }
           </div>
         </div>
       }
     </div>
   `
 })
-export class VivaComponent implements OnInit {
+export class VivaComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(SubmissionsService);
@@ -282,13 +372,25 @@ export class VivaComponent implements OnInit {
   spotlightLine: number | null = null;
   loading = true;
   submitting = false;
+  overriding = false;
   loadError = '';
   submitError = '';
+  overrideError = '';
+  overrideSuccess = '';
+
+  secondsLeft = 180;
+  private timerId: ReturnType<typeof setInterval> | null = null;
+  private autoSubmitted = false;
 
   answersForm = this.fb.nonNullable.group({
     answer0: ['', Validators.required],
     answer1: ['', Validators.required],
     answer2: ['', Validators.required]
+  });
+
+  overrideForm = this.fb.nonNullable.group({
+    newResult: ['PASS', Validators.required],
+    reason: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(500)]]
   });
 
   ngOnInit(): void {
@@ -304,6 +406,7 @@ export class VivaComponent implements OnInit {
         this.submission = data;
         this.codeLines = data.code.replace(/\r\n/g, '\n').split('\n');
         this.loading = false;
+        this.startTimerIfPending();
       },
       error: (err) => {
         this.loading = false;
@@ -312,6 +415,33 @@ export class VivaComponent implements OnInit {
           : (err?.error?.error || 'Could not load this submission.');
       }
     });
+  }
+
+  ngOnDestroy(): void {
+    this.stopTimer();
+  }
+
+  showCountdown(): boolean {
+    return !!this.submission &&
+      this.submission.result === 'PENDING' &&
+      !this.hasScores() &&
+      this.submission.questions.length === 3;
+  }
+
+  formattedTimeLeft(): string {
+    const mins = Math.floor(this.secondsLeft / 60);
+    const secs = this.secondsLeft % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  timerBadgeClass(): string {
+    if (this.secondsLeft <= 15) return 'cv-badge-block';
+    if (this.secondsLeft <= 45) return 'cv-badge-review';
+    return 'bg-dark text-white';
+  }
+
+  hasReviewerCode(): boolean {
+    return !!this.api.getReviewerCode();
   }
 
   controlName(index: number): 'answer0' | 'answer1' | 'answer2' {
@@ -359,9 +489,84 @@ export class VivaComponent implements OnInit {
       return;
     }
 
-    this.submitting = true;
+    this.sendAnswers(answers, false);
+  }
 
-    this.api.submitAnswers(this.submission.id, answers).subscribe({
+  onOverride(): void {
+    this.overrideError = '';
+    this.overrideSuccess = '';
+    if (!this.submission) return;
+
+    if (this.overrideForm.invalid) {
+      this.overrideForm.markAllAsTouched();
+      return;
+    }
+
+    const { newResult, reason } = this.overrideForm.getRawValue();
+    const code = this.api.getReviewerCode();
+    if (!code) {
+      this.overrideError = 'Please enter your reviewer code first.';
+      return;
+    }
+
+    this.overriding = true;
+    this.api.overrideResult(this.submission.id, newResult, reason, code).subscribe({
+      next: (updated) => {
+        this.submission = updated;
+        this.overriding = false;
+        this.overrideSuccess = `Saved override: result is now ${updated.result}.`;
+        this.overrideForm.controls.reason.reset('');
+      },
+      error: (err) => {
+        this.overriding = false;
+        if (err?.status === 401) {
+          this.api.clearReviewerCode();
+        }
+        this.overrideError = err?.status === 0
+          ? 'Could not reach the CodeViva API.'
+          : (err?.error?.error || 'Could not apply override.');
+      }
+    });
+  }
+
+  private startTimerIfPending(): void {
+    if (!this.showCountdown() || !this.submission) return;
+
+    this.updateRemainingSeconds();
+    if (this.secondsLeft <= 0) {
+      this.handleTimeExpired();
+      return;
+    }
+
+    this.timerId = setInterval(() => {
+      this.updateRemainingSeconds();
+      if (this.secondsLeft <= 0) {
+        this.handleTimeExpired();
+      }
+    }, 1000);
+  }
+
+  private updateRemainingSeconds(): void {
+    if (!this.submission) return;
+    const expiresMs = Date.parse(this.submission.vivaExpiresAt);
+    this.secondsLeft = Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
+  }
+
+  private handleTimeExpired(): void {
+    this.stopTimer();
+    if (this.autoSubmitted || this.submitting || this.hasScores()) return;
+    this.autoSubmitted = true;
+
+    const raw = this.answersForm.getRawValue();
+    this.sendAnswers([raw.answer0, raw.answer1, raw.answer2], true);
+  }
+
+  private sendAnswers(answers: string[], timedOut: boolean): void {
+    if (!this.submission) return;
+    this.submitting = true;
+    this.stopTimer();
+
+    this.api.submitAnswers(this.submission.id, answers, timedOut).subscribe({
       next: (updated) => {
         this.submission = updated;
         this.submitting = false;
@@ -380,6 +585,13 @@ export class VivaComponent implements OnInit {
           : (err?.error?.errorMessage || err?.error?.error || 'AI scoring failed. Your submission was not passed.');
       }
     });
+  }
+
+  private stopTimer(): void {
+    if (this.timerId !== null) {
+      clearInterval(this.timerId);
+      this.timerId = null;
+    }
   }
 
   topRiskForLine(lineNumber: number): RiskItem | undefined {

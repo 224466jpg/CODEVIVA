@@ -26,6 +26,7 @@ public class MockAiService : IAiService
                 {
                     Line = lineNumber,
                     Severity = "High",
+                    Category = "SQL Injection",
                     Explanation = "Possible SQL injection from building SQL strings with concatenation or interpolation. Use parameterized queries."
                 });
             }
@@ -36,6 +37,7 @@ public class MockAiService : IAiService
                 {
                     Line = lineNumber,
                     Severity = "High",
+                    Category = "Hardcoded Secret",
                     Explanation = "Possible hardcoded secret or password in source code. Move secrets to user secrets or environment variables."
                 });
             }
@@ -48,6 +50,7 @@ public class MockAiService : IAiService
                 {
                     Line = lineNumber,
                     Severity = "Medium",
+                    Category = "Error Handling",
                     Explanation = "Empty catch block hides errors and makes debugging harder."
                 });
             }
@@ -59,6 +62,7 @@ public class MockAiService : IAiService
                 {
                     Line = lineNumber,
                     Severity = "Medium",
+                    Category = "Async Blocking",
                     Explanation = "Blocking on an async task (.Result or .Wait) can cause deadlocks. Prefer await."
                 });
             }
@@ -70,6 +74,7 @@ public class MockAiService : IAiService
                 {
                     Line = lineNumber,
                     Severity = "High",
+                    Category = "Command Execution",
                     Explanation = "Executing external commands or dynamic code can be dangerous if inputs are untrusted."
                 });
             }
@@ -84,6 +89,7 @@ public class MockAiService : IAiService
                 {
                     Line = lineNumber,
                     Severity = "Medium",
+                    Category = "Null Handling",
                     Explanation = "Possible NullReferenceException if the input or nested property is null."
                 });
             }

@@ -65,7 +65,17 @@ import { SubmissionsService } from '../../services/submissions.service';
                 @for (item of submissions; track item.id) {
                   <tr>
                     <td class="ps-4 text-secondary cv-mono">#{{ item.id }}</td>
-                    <td class="fw-semibold">{{ item.title }}</td>
+                    <td class="fw-semibold">
+                      <div>{{ item.title }}</div>
+                      @if (item.originalResult) {
+                        <div class="text-secondary small fw-normal">
+                          Overridden from <strong>{{ item.originalResult }}</strong>: "{{ item.overrideReason }}"
+                          @if (item.overriddenAt) {
+                            ({{ item.overriddenAt | date:'short' }})
+                          }
+                        </div>
+                      }
+                    </td>
                     <td class="cv-mono fw-semibold">
                       {{ item.score !== null ? item.score + ' / 10' : '—' }}
                     </td>
